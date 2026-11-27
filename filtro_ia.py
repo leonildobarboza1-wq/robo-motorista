@@ -1,119 +1,152 @@
-import os
 import json
 import logging
+import os
 import urllib.request
 
 logging.basicConfig(level=logging.INFO)
 
-def chamar_api_gemini_com_json(prompt):
-    """Faz a requisição ao Gemini exigindo um retorno JSON estrito e seguro"""
-    api_key = os.getenv('GOOGLE_API_KEY')
-    if not api_key:
-        raise ValueError("GOOGLE_API_KEY não encontrada no ambiente do GitHub.")
-        
-    url = f"https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent?key={api_key}"
-    
-    payload = {
-        "contents": [{
-            "parts": [{"text": prompt}]
-        }],
-        "generationConfig": {
-            "responseMimeType": "application/json"
-        }
-    }
-    
-    data = json.dumps(payload).encode('utf-8')
-    req = urllib.request.Request(url, data=data, headers={'Content-Type': 'application/json'}, method='POST')
-    
-    with urllib.request.urlopen(req, timeout=50) as response:
-        resultado = json.loads(response.read().decode('utf-8'))
-        texto_resposta = resultado['candidates'][0]['content']['parts'][0]['text']
-        return json.loads(texto_resposta.strip())
+MODELO_GEMINI = "gemini-2.5-flash"
 
-def processar_vaga_com_gemini(vaga, data_postagem):
-    img_vaga = "https://images.unsplash.com/photo-1586528116311-ad8dd3c8310d?w=800&auto=format&fit=crop"
-    
-    prompt = f"""
-    Você é um redator profissional sênior focado no setor de transportes roroviários no Brasil.
-    Sua tarefa é extrair e expandir as informações de uma vaga de emprego para motorista.
 
-    REGRAS CRÍTICAS DE CONTEÚDO (ANTI-PLÁGIO E EXTENSÃO):
-    1. O campo "conteudo_html" DEVE ser longo e detalhado, contendo no mínimo 20 linhas completas de texto.
-    2. Desenvolva parágrafos longos explicando o mercado na região, a importância da responsabilidade do motorista de caminhão e dicas profissionais. Não copie a descrição original.
-    3. Monte a estrutura obrigatoriamente usando tags HTML: <p>, <strong>, <ul>, <li>.
+def chamar_api_gemini_com_json(prompt: str) -> dict:
+  """Faz a requisição ao Gemini exigindo um retorno JSON estrito e seguro."""
+  api_key = os.getenv("GOOGLE_API_KEY")
+  if not api_key:
+    raise ValueError("GOOGLE_API_KEY não encontrada no ambiente do GitHub.")
 
-    REGRAS DE MONTAGEM DO HTML:
-    - Inicie com: <p><strong>📅 Publicado em: {data_postagem}</strong></p>
-    - Logo abaixo insira a imagem: <p align="center"><img src="{img_vaga}" alt="Vaga Motorista" style="max-width:100%; height:auto; margin:15px 0; border-radius:5px;"></p>
-    - Desenvolva o texto longo (mínimo 20 linhas).
-    - No encerramento insira o link exatamente assim: <p><strong>📋 Como se candidatar:</strong> Para enviar seu currículo e verificar todos os detalhes, acesse o link de recrutamento oficial: <a href='{vaga['link']}' target='_blank'>Clique aqui para ir ao site {vaga['fonte']}</a>.</p>
+  url = f"https://generativelanguage.googleapis.com/v1beta/models/{MODELO_GEMINI}:generateContent?key={api_key}"
+
+  payload = {
+      "contents": [{"parts": [{"text": prompt}]}],
+      "generationConfig": {
+          "temperature": 0.7,
+          "responseMimeType": "application/json",
+      },
+  }
+
+  data = json.dumps(payload).encode("utf-8")
+  req = urllib.request.Request(
+      url,
+      data=data,
+      headers={"Content-Type": "application/json"},
+      method="POST",
+  )
+
+  with urllib.request.urlopen(req, timeout=50) as response:
+    resultado = json.loads(response.read().decode("utf-8"))
+    texto_resposta = resultado["candidates"][0]["content"]["parts"][0]["text"]
+    return json.loads(texto_resposta.strip())
+
+
+def processar_vaga_com_gemini(vaga: dict, data_postagem: str) -> dict:
+  titulo_orig = vaga.get("titulo", "")
+  desc_orig = vaga.get("descricao", "")
+  link_vaga = vaga.get("link", "")
+  fonte_vaga = vaga.get("fonte", "Portal de Empregos")
+
+  prompt = f"""
+    Você é um redator profissional focado no setor de transportes rodoviários no Brasil, escrevendo para o blog "O Estradeiro do Brasil".
+    Sua tarefa é criar uma postagem 100% ORIGINAL a partir dos dados de uma vaga de emprego.
+
+    REGRAS ANTI-PLÁGIO E QUALIDADE:
+    1. NUNCA copie frases ou a estrutura da descrição original. Reescreva tudo com suas próprias palavras.
+    2. Crie um título claro, informativo e sem clickbait exagerado.
+    3. Escreva um texto completo e útil (mínimo de 250 palavras), usando apenas estas tags HTML: <p>, <h2>, <h3>, <ul>, <li>, <strong>. Não use markdown (```html).
+    4. Inclua contexto do mercado de transporte, boas práticas na estrada e orientações para o candidato.
+    5. Inicie com: <p><strong>📅 Publicado em: {data_postagem}</strong></p>
+    6. Termine exatamente com este bloco:
+       <p><strong>📋 Como se candidatar:</strong> Para conferir os requisitos completos e enviar seu currículo, acesse: <a href='{link_vaga}' target='_blank' rel='noopener'>Clique aqui para ir ao {fonte_vaga}</a>.</p>
 
     Dados da Vaga:
-    Título: {vaga['titulo']}
-    Descrição: {vaga['descricao']}
+    Título: {titulo_orig}
+    Fonte: {fonte_vaga}
+    Descrição de referência: {desc_orig}
 
-    Retorne ESTRITAMENTE um objeto JSON válido com duas chaves textuais:
+    Responda ESTRITAMENTE neste JSON:
     {{
-        "titulo_otimizado": "Vaga de Motorista: Oportunidade para Profissional - [Título Otimizado aqui]",
-        "conteudo_html": "[Insira aqui todo o HTML montado conforme as instruções acima, garantindo mais de 20 linhas de leitura]"
+        "e_motorista": true,
+        "titulo_otimizado": "Título original da vaga aqui",
+        "conteudo_html": "<p>...</p>"
     }}
     """
-    try:
-        dados = chamar_api_gemini_com_json(prompt)
-        return {
-            "e_motorista": True,
-            "titulo_otimizado": dados["titulo_otimizado"],
-            "conteudo_html": dados["conteudo_html"]
-        }
-    except Exception as e:
-        logging.error(f"Erro ao processar vaga estruturada: {e}")
-        return {"e_motorista": False, "titulo_otimizado": "", "conteudo_html": ""}
+  try:
+    dados = chamar_api_gemini_com_json(prompt)
+    titulo_opt = (dados.get("titulo_otimizado") or "").strip()
+    html_opt = (dados.get("conteudo_html") or "").strip()
+    e_motorista = bool(dados.get("e_motorista", True))
 
-def formatar_noticia_com_gemini(noticia, data_postagem):
-    img_noticia = noticia.get('url_imagem', 'https://images.unsplash.com/photo-1601584115197-04ecc0da31d7?w=800&auto=format&fit=crop')
-    
-    prompt = f"""
-    Você é um jornalista focado em logística pesada e estradas brasileiras.
-    Sua missão é criar uma matéria jornalística aprofundada, 100% INÉDITA e rica em conteúdo com base em um fato rápido.
+    if not e_motorista or len(titulo_opt) < 8 or len(html_opt) < 200:
+      return {"e_motorista": False, "titulo_otimizado": "", "conteudo_html": ""}
 
-    REGRAS CRÍTICAS DE CONTEÚDO (ANTI-PLÁGIO E EXTENSÃO):
-    1. O texto dentro de "conteudo_html" DEVE ter no mínimo 20 linhas de extensão estruturada.
-    2. Crie uma introdução rica, explique o contexto do evento nas rodovias, traga recomendações de segurança da PRF para caminhoneiros e faça uma análise do impacto no frete ou na viagem. Não replique frases da fonte.
-    3. Formate rigorosamente usando tags HTML: <p>, <strong>, <ul>, <li>.
+    return {
+        "e_motorista": True,
+        "titulo_otimizado": titulo_opt,
+        "conteudo_html": html_opt,
+    }
+  except Exception as e:
+    logging.error(f"Erro ao processar vaga estruturada: {e}")
+    return {"e_motorista": False, "titulo_otimizado": "", "conteudo_html": ""}
 
-    REGRAS DE MONTAGEM DO HTML:
-    - Inicie com: <p><strong>📅 Publicado em: {data_postagem}</strong></p>
-    - Logo abaixo insira a imagem centralizada: <p align="center"><img src="{img_noticia}" alt="Notícia Transporte" style="max-width:100%; height:auto; margin:15px 0; border-radius:5px;"></p>
-    - Insira o texto expandido jornalístico (mínimo de 20 linhas de leitura).
-    - No final, insira o link da fonte obrigatoriamente assim: <p>Compilado e adaptado a partir da matéria original disponível no portal de notícias: <a href='{noticia['link']}' target='_blank'>{noticia['fonte_original']}</a>.</p>
 
-    Dados do Fato Original:
-    Título: {noticia['titulo']}
-    Conteúdo base: {noticia['descricao']}
+def formatar_noticia_com_gemini(noticia: dict, data_postagem: str) -> dict:
+  titulo_orig = noticia.get("titulo", "Atualização nas rodovias")
+  texto_base = noticia.get("descricao", "")
+  link_orig = noticia.get("link", "[https://oestradeirodobrasil.blogspot.com](https://oestradeirodobrasil.blogspot.com)")
+  fonte_orig = noticia.get("fonte_original", "Portais do Setor")
 
-    Retorne ESTRITAMENTE um objeto JSON válido com duas chaves textuais:
+  prompt = f"""
+    Você é um jornalista especializado em transporte rodoviário, logística e rotina na estrada no Brasil, escrevendo para o blog "O Estradeiro do Brasil".
+    Sua missão é ler os fatos base abaixo e redigir uma matéria 100% INÉDITA e original, com suas próprias palavras.
+
+    REGRAS ANTI-PLÁGIO E QUALIDADE:
+    1. NUNCA copie frases ou parágrafos do texto base. Extraia apenas os fatos (datas, locais, valores, regras, modelos) e reescreva tudo do zero.
+    2. Crie um título novo, claro e informativo (sem exageros em caixa alta).
+    3. Escreva um artigo completo (entre 300 e 450 palavras) usando apenas <p>, <h2>, <h3>, <ul>, <li>, <strong>. Não use markdown (```html).
+    4. Estruture com:
+       - <p><strong>📅 Publicado em: {data_postagem}</strong></p>
+       - Introdução explicando o assunto principal.
+       - Seção com <h2>Detalhes e impacto na estrada</h2> e pontos em <ul><li> se fizer sentido.
+       - Seção com <h2>O que o motorista deve observar</h2> trazendo dicas práticas de segurança e planejamento.
+       - Encerramento citando a fonte: <p>Com informações de <a href='{link_orig}' target='_blank' rel='noopener'>{fonte_orig}</a>.</p>
+
+    Dados Base:
+    Título de referência: {titulo_orig}
+    Fonte: {fonte_orig}
+    Informações de referência: {texto_base}
+
+    Responda ESTRITAMENTE neste JSON:
     {{
-        "titulo_otimizado": "Informativo para Motoristas: [Título Otimizado Impactante Aqui]",
-        "conteudo_html": "[Insira aqui todo o HTML gerado conforme as regras acima, contendo obrigatoriamente o texto longo de 20 linhas e o link da fonte no final]"
+        "titulo_otimizado": "Título original da matéria aqui",
+        "conteudo_html": "<p>...</p>"
     }}
     """
-    try:
-        logging.info("Enviando notícia para processamento estruturado JSON...")
-        dados = chamar_api_gemini_com_json(prompt)
-        return {
-            "titulo_otimizado": dados["titulo_otimizado"],
-            "conteudo_html": dados["conteudo_html"]
-        }
-    except Exception as e:
-        logging.error(f"Erro ao processar notícia estruturada: {e}")
-        # Retorno seguro completo em caso de falha da IA
-        html_emergencia = f"""
+  try:
+    logging.info("Enviando notícia para redação original via Gemini...")
+    dados = chamar_api_gemini_com_json(prompt)
+    titulo_opt = (dados.get("titulo_otimizado") or "").strip()
+    html_opt = (dados.get("conteudo_html") or "").strip()
+
+    if len(titulo_opt) < 8 or len(html_opt) < 200:
+      raise ValueError("Resposta da IA veio curta ou incompleta.")
+
+    return {
+        "titulo_otimizado": titulo_opt,
+        "conteudo_html": html_opt,
+    }
+  except Exception as e:
+    logging.error(f"Erro ao processar notícia com Gemini: {e}")
+    resumo_limpo = texto_base.strip() or (
+        "Acompanhe os avisos de trânsito, condições das rodovias e"
+        " recomendações de segurança antes de seguir viagem."
+    )
+    html_emergencia = f"""
         <p><strong>📅 Publicado em: {data_postagem}</strong></p>
-        <p align="center"><img src="{img_noticia}" style="max-width:100%; border-radius:5px;"></p>
-        <p>{noticia['descricao']}</p>
-        <p>Acompanhe a matéria de referência completa no portal original: <a href='{noticia['link']}' target='_blank'>{noticia['fonte_original']}</a>.</p>
+        <p>{resumo_limpo}</p>
+        <h3>Dica na estrada</h3>
+        <p>Verifique as condições da via, previsão do tempo e manutenção preventiva do veículo antes de pegar a estrada.</p>
+        <p>Com informações de <a href='{link_orig}' target='_blank' rel='noopener'>{fonte_orig}</a>.</p>
         """
-        return {
-            "titulo_otimizado": f"Informativo para Motoristas: {noticia['titulo']}",
-            "conteudo_html": html_emergencia
-        }
+    return {
+        "titulo_otimizado": f"Informativo para Motoristas: {titulo_orig}",
+        "conteudo_html": html_emergencia,
+    }
