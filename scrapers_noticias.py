@@ -1,5 +1,6 @@
 import html
 import logging
+import random
 import re
 import urllib.request
 import xml.etree.ElementTree as ET
@@ -16,6 +17,47 @@ HEADERS = {
     ),
 }
 
+FONTES_NACIONAIS = [
+    {
+        "nome": "Blog do Caminhoneiro",
+        "url": "https://blogdocaminhoneiro.com/feed/",
+        "escopo": "nacional",
+    },
+    {
+        "nome": "Revista Caminhoneiro",
+        "url": "https://revistacaminhoneiro.com.br/feed/",
+        "escopo": "nacional",
+    },
+    {
+        "nome": "Estradas.com.br",
+        "url": "https://estradas.com.br/feed/",
+        "escopo": "nacional",
+    },
+    {
+        "nome": "Brasil Caminhoneiro",
+        "url": "https://brasilcaminhoneiro.com.br/feed/",
+        "escopo": "nacional",
+    },
+]
+
+FONTES_INTERNACIONAIS = [
+    {
+        "nome": "TruckersReport",
+        "url": "https://www.thetruckersreport.com/feed/",
+        "escopo": "internacional (EUA/global)",
+    },
+    {
+        "nome": "Overdrive Online",
+        "url": "https://www.overdriveonline.com/feed/",
+        "escopo": "internacional (EUA/global)",
+    },
+    {
+        "nome": "Transport Topics",
+        "url": "https://www.ttnews.com/rss.xml",
+        "escopo": "internacional (EUA/global)",
+    },
+]
+
 
 def limpar_html_noticia(texto):
   """Remove tags HTML e entidades para entregar texto limpo."""
@@ -28,7 +70,6 @@ def limpar_html_noticia(texto):
 
 def extrair_imagem_rss(item):
   """Tenta localizar URL de imagem em tags comuns de feeds RSS/Media."""
-  # 1. Tag <enclosure url="..." type="image/..." />
   enclosure = item.find("enclosure")
   if enclosure is not None:
     url_enc = (enclosure.attrib.get("url") or "").strip()
@@ -36,7 +77,6 @@ def extrair_imagem_rss(item):
     if url_enc and ("image" in tipo_enc or not tipo_enc):
       return url_enc
 
-  # 2. Tags com namespace (media:content, media:thumbnail, etc.)
   for elem in item.iter():
     tag_local = elem.tag.split("}")[-1].lower()
     if tag_local in ("content", "thumbnail", "image"):
@@ -99,31 +139,37 @@ def extrair_dados_artigo(url, imagem_rss=""):
     return "", imagem_rss
 
 
-def buscar_noticia_caminhoneiro():
-  """Varre os portais de notícias em ordem e retorna a primeira notícia válida."""
-  fontes = [
-      {
-          "nome": "Blog do Caminhoneiro",
-          "url": "https://blogdocaminhoneiro.com/feed/",
-      },
-      {
-          "nome": "Revista Caminhoneiro",
-          "url": "https://revistacaminhoneiro.com.br/feed/",
-      },
-      {"nome": "Estradas.com.br", "url": "https://estradas.com.br/feed/"},
-  ]
+def buscar_noticia_caminhoneiro(itens_vistos=None):
+  """Varre fontes nacionais e internacionais e retorna uma notícia válida."""
+  vistos_set = set(item.lower().strip() for item in (itens_vistos or []))
 
-  for fonte in fontes:
+  nacionais = list(FONTES_NACIONAIS)
+  internacionais = list(FONTES_INTERNACIONAIS)
+  random.shuffle(nacionais)
+  random.shuffle(internacionais)
+
+  # Prioriza nacionais, mas alterna uma fonte internacional no meio para dar variedade
+  fontes_ordenadas = []
+  for idx, fonte_nac in enumerate(nacionais):
+    fontes_ordenadas.append(fonte_nac)
+    if idx == 1 and internacionais:
+      fontes_ordenadas.append(internacionais.pop(0))
+  fontes_ordenadas.extend(internacionais)
+
+  for fonte in fontes_ordenadas:
     try:
-      logging.info(f"Tentando buscar notícia no portal: {fonte['nome']}...")
+      logging.info(
+          f"Tentando buscar notícia no portal: {fonte['nome']} ({fonte['escopo']})..."
+      )
       req = urllib.request.Request(fonte["url"], headers=HEADERS)
       with urllib.request.urlopen(req, timeout=15) as response:
         xml_data = response.read()
 
       root = ET.fromstring(xml_data)
       itens = root.findall(".//item")
+      random.shuffle(itens[:8]) if len(itens) > 1 else None
 
-      for item in itens[:5]:
+      for item in itens[:8]:
         titulo_node = item.find("title")
         link_node = item.find("link")
         desc_node = item.find("description")
@@ -145,29 +191,32 @@ def buscar_noticia_caminhoneiro():
         )
         imagem_rss = extrair_imagem_rss(item)
 
-        if titulo and link:
-          texto_artigo, url_imagem = extrair_dados_artigo(link, imagem_rss)
-          conteudo_base = (
-              texto_artigo if len(texto_artigo) > 200 else descricao
-          )
+        if not titulo or not link:
+          continue
 
-          if len(conteudo_base) > 80:
-            logging.info(
-                f"Sucesso! Notícia capturada de {fonte['nome']}: {titulo[:40]}..."
-            )
-            return {
-                "titulo": titulo,
-                "link": link,
-                "descricao": conteudo_base,
-                "fonte_original": fonte["nome"],
-                "url_imagem": url_imagem,
-            }
+        if link.lower() in vistos_set or titulo.lower() in vistos_set:
+          continue
+
+        texto_artigo, url_imagem = extrair_dados_artigo(link, imagem_rss)
+        conteudo_base = texto_artigo if len(texto_artigo) > 200 else descricao
+
+        if len(conteudo_base) > 80:
+          logging.info(
+              f"Sucesso! Notícia capturada de {fonte['nome']}: {titulo[:45]}..."
+          )
+          return {
+              "titulo": titulo,
+              "link": link,
+              "descricao": conteudo_base,
+              "fonte_original": f"{fonte['nome']} ({fonte['escopo']})",
+              "url_imagem": url_imagem,
+          }
     except Exception as e:
-      logging.error(f"Falha ao ler o feed do {fonte['nome']}: {e}")
+      logging.warning(f"Falha ao ler o feed de {fonte['nome']}: {e}")
 
   logging.warning(
-      "Todas as fontes de notícias falharam. Usando fallback informativo"
-      " estático."
+      "Nenhuma notícia inédita encontrada nas fontes. Usando fallback"
+      " informativo."
   )
   return {
       "titulo": (
@@ -178,7 +227,7 @@ def buscar_noticia_caminhoneiro():
       "descricao": (
           "Fazer a checagem dos freios, óleo do motor, suspensão e calibração"
           " dos pneus evita acidentes e garante uma viagem muito mais segura"
-          " para os motoristas profissionais pelas rodovias do Brasil."
+          " para os motoristas profissionais pelas rodovias."
       ),
       "fonte_original": "Sistema Interno",
       "url_imagem": "",
