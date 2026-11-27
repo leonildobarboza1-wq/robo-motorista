@@ -4,7 +4,6 @@ from email.mime.text import MIMEText
 import json
 import logging
 import os
-import random
 import smtplib
 import sys
 import urllib.request
@@ -69,23 +68,21 @@ def obter_ultimos_titulos_rss(blog_url_base: str) -> list:
     return []
 
 
-def obter_imagem_hd_estrada() -> str:
-  """Retorna uma imagem dinâmica do Unsplash focada em estradas e caminhões."""
-  ids_imagens = [
-      "1519003722824-194d4455a60c",
-      "1586528116311-ad8dd3c8310d",
-      "1544620347-c4fd4a3d5957",
-      "1506015391300-4802dc74de2e",
-      "1469854523086-cc02fe5d8800",
-      "1512917774080-9991f1c4c750",
-      "1511919884226-fd3cad34687c",
-      "1563720223185-11003d516935",
-      "1559297436-26f18a8cf444",
-      "1508873696983-2df5c92063c7",
-  ]
-  foto_id = random.choice(ids_imagens)
-  rand_seed = random.randint(100, 9999)
-  return f"https://images.unsplash.com/photo-{foto_id}?auto=format&fit=crop&w=1200&q=85&sig={rand_seed}"
+def imagem_valida_e_acessivel(url: str) -> bool:
+  """Verifica se a URL da imagem responde e é de fato uma imagem."""
+  if not url or not url.startswith(("http://", "https://")):
+    return False
+  try:
+    req = urllib.request.Request(
+        url,
+        headers={"User-Agent": "Mozilla/5.0"},
+        method="HEAD",
+    )
+    with urllib.request.urlopen(req, timeout=10) as resp:
+      content_type = (resp.headers.get("Content-Type") or "").lower()
+      return resp.status == 200 and content_type.startswith("image/")
+  except Exception:
+    return False
 
 
 def publicar_no_blogger_por_email(
@@ -128,6 +125,8 @@ def main():
   titulo_final = ""
   conteudo_final = ""
   chave_item = ""
+  vaga_selecionada = None
+  noticia_bruta = None
 
   # 1. Carrossel de vagas
   lista_fontes_vagas = [
@@ -168,6 +167,7 @@ def main():
         continue
 
       if dados_ia and dados_ia.get("e_motorista"):
+        vaga_selecionada = vaga
         titulo_final = dados_ia["titulo_otimizado"]
         conteudo_final = dados_ia["conteudo_html"]
         chave_item = link_vaga or titulo_lower
@@ -196,18 +196,22 @@ def main():
       logging.error(f"Erro ao processar o Plano B de Notícias: {e_noticia}")
       sys.exit(1)
 
-  # 3. Imagem + Rodapé
+  # 3. Imagem (somente se houver URL válida da própria vaga/notícia) + Rodapé
   url_imagem_item = ""
-if vaga_selecionada:
-  url_imagem_item = (vaga_selecionada.get("url_imagem") or "").strip()
-elif noticia_bruta:
-  url_imagem_item = (noticia_bruta.get("url_imagem") or "").strip()
+  if vaga_selecionada:
+    url_imagem_item = (vaga_selecionada.get("url_imagem") or "").strip()
+  elif noticia_bruta:
+    url_imagem_item = (noticia_bruta.get("url_imagem") or "").strip()
 
-if imagem_valida_e_acessivel(url_imagem_item):
-  bloco_imagem_html = f"""
+  if imagem_valida_e_acessivel(url_imagem_item):
+    bloco_imagem_html = f"""
     <p align="center"><img src="{url_imagem_item}" alt="{titulo_final}" style="max-width:100%; height:auto; margin:15px 0; border-radius:5px;"></p>
     """
-  conteudo_final = bloco_imagem_html + conteudo_final
+    conteudo_final = bloco_imagem_html + conteudo_final
+  else:
+    logging.info("Nenhuma imagem válida associada ao item; postando apenas o conteúdo em texto.")
+
+  conteudo_final += f"""
     <br><hr>
     <p><small><i>Post verificado e atualizado automaticamente via inteligência artificial em {agora}.</i></small></p>
     """
