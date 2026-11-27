@@ -197,13 +197,17 @@ def main():
       sys.exit(1)
 
   # 3. Imagem + Rodapé
-  imagem_url = obter_imagem_hd_estrada()
+  url_imagem_item = ""
+if vaga_selecionada:
+  url_imagem_item = (vaga_selecionada.get("url_imagem") or "").strip()
+elif noticia_bruta:
+  url_imagem_item = (noticia_bruta.get("url_imagem") or "").strip()
+
+if imagem_valida_e_acessivel(url_imagem_item):
   bloco_imagem_html = f"""
-    <div class="article-hero" style="margin-bottom: 20px;">
-        <img src="{imagem_url}" alt="{titulo_final}" style="width: 100%; max-height: 500px; object-fit: cover; border-radius: 12px; box-shadow: 0 4px 20px rgba(0,0,0,0.3);" />
-    </div>
+    <p align="center"><img src="{url_imagem_item}" alt="{titulo_final}" style="max-width:100%; height:auto; margin:15px 0; border-radius:5px;"></p>
     """
-  conteudo_final = bloco_imagem_html + conteudo_final + f"""
+  conteudo_final = bloco_imagem_html + conteudo_final
     <br><hr>
     <p><small><i>Post verificado e atualizado automaticamente via inteligência artificial em {agora}.</i></small></p>
     """
