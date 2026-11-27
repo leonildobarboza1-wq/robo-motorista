@@ -46,9 +46,10 @@ def processar_vaga_com_gemini(vaga: dict, data_postagem: str) -> dict:
 
   prompt = f"""
     Você é um redator profissional focado no setor de transportes rodoviários no Brasil, escrevendo para o blog "O Estradeiro do Brasil".
-    Sua tarefa é criar uma postagem 100% ORIGINAL a partir dos dados de uma vaga de emprego.
+    Sua tarefa é avaliar se a vaga abaixo é realmente voltada para motorista profissional, caminhão, carga ou transporte rodoviário/logística de estrada.
+    Se for vaga de escritório sem ligação com estrada/carga/caminhão, motorista apenas de aplicativo urbano sem carga, ou outro setor fora do nicho, defina "e_motorista": false.
 
-    REGRAS ANTI-PLÁGIO E QUALIDADE:
+    REGRAS ANTI-PLÁGIO E QUALIDADE (quando "e_motorista": true):
     1. NUNCA copie frases ou a estrutura da descrição original. Reescreva tudo com suas próprias palavras.
     2. Crie um título claro, informativo e sem clickbait exagerado.
     3. Escreva um texto completo e útil (mínimo de 250 palavras), usando apenas estas tags HTML: <p>, <h2>, <h3>, <ul>, <li>, <strong>. Não use markdown (```html).
@@ -71,9 +72,9 @@ def processar_vaga_com_gemini(vaga: dict, data_postagem: str) -> dict:
     """
   try:
     dados = chamar_api_gemini_com_json(prompt)
+    e_motorista = bool(dados.get("e_motorista", False))
     titulo_opt = (dados.get("titulo_otimizado") or "").strip()
     html_opt = (dados.get("conteudo_html") or "").strip()
-    e_motorista = bool(dados.get("e_motorista", True))
 
     if not e_motorista or len(titulo_opt) < 8 or len(html_opt) < 200:
       return {"e_motorista": False, "titulo_otimizado": "", "conteudo_html": ""}
@@ -95,10 +96,10 @@ def formatar_noticia_com_gemini(noticia: dict, data_postagem: str) -> dict:
   fonte_orig = noticia.get("fonte_original", "Portais do Setor")
 
   prompt = f"""
-    Você é um jornalista especializado em transporte rodoviário, logística e rotina na estrada no Brasil, escrevendo para o blog "O Estradeiro do Brasil".
-    Sua missão é ler os fatos base abaixo e redigir uma matéria 100% INÉDITA e original, com suas próprias palavras.
+    Você é um jornalista especializado em transporte rodoviário, cargas, caminhões e estradas no Brasil, escrevendo para o blog "O Estradeiro do Brasil".
+    Primeiro, avalie se o assunto principal trata de estrada, carga, caminhão ou transporte rodoviário/motoristas. Se for completamente fora desse tema, defina "relevante_nicho": false.
 
-    REGRAS ANTI-PLÁGIO E QUALIDADE:
+    REGRAS ANTI-PLÁGIO E QUALIDADE (quando "relevante_nicho": true):
     1. NUNCA copie frases ou parágrafos do texto base. Extraia apenas os fatos (datas, locais, valores, regras, modelos) e reescreva tudo do zero.
     2. Crie um título novo, claro e informativo (sem exageros em caixa alta).
     3. Escreva um artigo completo (entre 300 e 450 palavras) usando apenas <p>, <h2>, <h3>, <ul>, <li>, <strong>. Não use markdown (```html).
@@ -116,6 +117,7 @@ def formatar_noticia_com_gemini(noticia: dict, data_postagem: str) -> dict:
 
     Responda ESTRITAMENTE neste JSON:
     {{
+        "relevante_nicho": true,
         "titulo_otimizado": "Título original da matéria aqui",
         "conteudo_html": "<p>...</p>"
     }}
@@ -123,13 +125,18 @@ def formatar_noticia_com_gemini(noticia: dict, data_postagem: str) -> dict:
   try:
     logging.info("Enviando notícia para redação original via Gemini...")
     dados = chamar_api_gemini_com_json(prompt)
+    relevante = bool(dados.get("relevante_nicho", True))
     titulo_opt = (dados.get("titulo_otimizado") or "").strip()
     html_opt = (dados.get("conteudo_html") or "").strip()
+
+    if not relevante:
+      return {"relevante_nicho": False, "titulo_otimizado": "", "conteudo_html": ""}
 
     if len(titulo_opt) < 8 or len(html_opt) < 200:
       raise ValueError("Resposta da IA veio curta ou incompleta.")
 
     return {
+        "relevante_nicho": True,
         "titulo_otimizado": titulo_opt,
         "conteudo_html": html_opt,
     }
@@ -147,6 +154,7 @@ def formatar_noticia_com_gemini(noticia: dict, data_postagem: str) -> dict:
         <p>Com informações de <a href='{link_orig}' target='_blank' rel='noopener'>{fonte_orig}</a>.</p>
         """
     return {
+        "relevante_nicho": True,
         "titulo_otimizado": f"Informativo para Motoristas: {titulo_orig}",
         "conteudo_html": html_emergencia,
     }
