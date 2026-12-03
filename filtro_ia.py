@@ -49,13 +49,14 @@ def processar_vaga_com_gemini(vaga: dict, data_postagem: str) -> dict:
     Sua tarefa é avaliar se a vaga abaixo é realmente voltada para motorista profissional, caminhão, carga ou transporte rodoviário/logística de estrada.
     Se for vaga de escritório sem ligação com estrada/carga/caminhão, motorista apenas de aplicativo urbano sem carga, ou outro setor fora do nicho, defina "e_motorista": false.
 
-    REGRAS ANTI-PLÁGIO E QUALIDADE (quando "e_motorista": true):
-    1. NUNCA copie frases ou a estrutura da descrição original. Reescreva tudo com suas próprias palavras.
-    2. Crie um título claro, informativo e sem clickbait exagerado.
-    3. Escreva um texto completo e útil (mínimo de 250 palavras), usando apenas estas tags HTML: <p>, <h2>, <h3>, <ul>, <li>, <strong>. Não use markdown (```html).
-    4. Inclua contexto do mercado de transporte, boas práticas na estrada e orientações para o candidato.
-    5. Inicie com: <p><strong>📅 Publicado em: {data_postagem}</strong></p>
-    6. Termine exatamente com este bloco:
+    REGRAS ANTI-PLÁGIO, QUALIDADE E SEO (quando "e_motorista": true):
+1. NUNCA copie frases ou a estrutura da descrição original. Reescreva tudo com suas próprias palavras.
+2. Crie um título claro, informativo, sem clickbait exagerado, entre 50 e 60 caracteres, começando pela palavra-chave principal (ex: tipo de vaga/CNH ou nome da empresa).
+3. Escreva um texto completo e útil (mínimo de 250 palavras), usando apenas estas tags HTML: <p>, <h2>, <h3>, <ul>, <li>, <strong>. Não use markdown (```html).
+4. Mantenha parágrafos curtos e escaneáveis (no máximo 3 a 4 linhas cada) e use subtítulos <h2>/<h3> e listas <ul><li> quando ajudar na leitura.
+5. Inclua contexto do mercado de transporte, boas práticas na estrada e orientações para o candidato.
+6. Inicie com: <p><strong>📅 Publicado em: {data_postagem}</strong></p>
+7. Termine exatamente com este bloco:
        <p><strong>📋 Como se candidatar:</strong> Para conferir os requisitos completos e enviar seu currículo, acesse: <a href='{link_vaga}' target='_blank' rel='noopener'>Clique aqui para ir ao {fonte_vaga}</a>.</p>
 
     Dados da Vaga:
@@ -99,16 +100,17 @@ def formatar_noticia_com_gemini(noticia: dict, data_postagem: str) -> dict:
     Você é um jornalista especializado em transporte rodoviário, cargas, caminhões e estradas no Brasil, escrevendo para o blog "O Estradeiro do Brasil".
     Primeiro, avalie se o assunto principal trata de estrada, carga, caminhão ou transporte rodoviário/motoristas. Se for completamente fora desse tema, defina "relevante_nicho": false.
 
-    REGRAS ANTI-PLÁGIO E QUALIDADE (quando "relevante_nicho": true):
-    1. NUNCA copie frases ou parágrafos do texto base. Extraia apenas os fatos (datas, locais, valores, regras, modelos) e reescreva tudo do zero.
-    2. Crie um título novo, claro e informativo (sem exageros em caixa alta).
-    3. Escreva um artigo completo (entre 300 e 450 palavras) usando apenas <p>, <h2>, <h3>, <ul>, <li>, <strong>. Não use markdown (```html).
-    4. Estruture com:
-       - <p><strong>📅 Publicado em: {data_postagem}</strong></p>
-       - Introdução explicando o assunto principal.
-       - Seção com <h2>Detalhes e impacto na estrada</h2> e pontos em <ul><li> se fizer sentido.
-       - Seção com <h2>O que o motorista deve observar</h2> trazendo dicas práticas de segurança e planejamento.
-       - Encerramento citando a fonte: <p>Com informações de <a href='{link_orig}' target='_blank' rel='noopener'>{fonte_orig}</a>.</p>
+    REGRAS ANTI-PLÁGIO, QUALIDADE E SEO (quando "relevante_nicho": true):
+1. NUNCA copie frases ou parágrafos do texto base. Extraia apenas os fatos (datas, locais, valores, regras, modelos) e reescreva tudo do zero.
+2. Crie um título novo, claro e informativo (sem exageros em caixa alta), entre 50 e 60 caracteres, começando pela palavra-chave principal do assunto.
+3. Escreva um artigo completo (entre 300 e 450 palavras) usando apenas <p>, <h2>, <h3>, <ul>, <li>, <strong>. Não use markdown (```html).
+4. Mantenha parágrafos curtos e escaneáveis (no máximo 3 a 4 linhas cada).
+5. Estruture com:
+  - <p><strong>📅 Publicado em: {data_postagem}</strong></p>
+  - Introdução explicando o assunto principal.
+  - Seção com <h2>Detalhes e impacto na estrada</h2> e pontos em <ul><li> se fizer sentido.
+  - Seção com <h2>O que o motorista deve observar</h2> trazendo dicas práticas de segurança e planejamento.
+  - Encerramento citando a fonte: <p>Com informações de <a href='{link_orig}' target='_blank' rel='noopener'>{fonte_orig}</a>.</p>
 
     Dados Base:
     Título de referência: {titulo_orig}
